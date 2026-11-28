@@ -42,9 +42,9 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:
 .act{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
 .pr{background:#0d0a07;border:1px dashed #6b5426;padding:10px;font-size:13px;color:var(--mut);margin-top:14px;border-radius:4px}
 .fi{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:12px}.fc{border:1px solid #6b5426;border-radius:6px;padding:8px;background:#0d0a07;font-size:14px}.fc p{margin:4px 0 0;color:var(--mut);font-size:13px;line-height:1.4}.fc small{color:var(--ember);display:block;margin-top:6px;text-transform:uppercase;font-size:11px;letter-spacing:.1em}.fim{aspect-ratio:1;background:#1a130d center/cover;border-radius:4px}
-#dbgbtn{position:fixed;bottom:6px;right:10px;opacity:.15;cursor:pointer;color:var(--gold);z-index:5;font-size:14px;user-select:none;padding:6px}#dbgbtn:hover{opacity:.6}
+#dbgbtn{position:fixed;top:6px;left:10px;opacity:.3;cursor:pointer;color:var(--gold);z-index:5;font-size:14px;user-select:none;padding:6px}#dbgbtn:hover{opacity:.6}
 .dbgonly{display:none}body.dbg .dbgonly{display:block}
-#dbg{display:none;position:fixed;right:10px;bottom:34px;width:min(420px,calc(100vw - 20px));max-height:80vh;overflow:auto;background:#120e0a;border:1px solid var(--gold);border-radius:8px;padding:14px;z-index:20;font-size:14px}body.dbg #dbg{display:block}
+#dbg{display:none;position:fixed;left:10px;top:36px;width:min(420px,calc(100vw - 20px));max-height:calc(100vh - 50px);overflow:auto;background:#120e0a;border:1px solid var(--gold);border-radius:8px;padding:14px;z-index:20;font-size:14px}body.dbg #dbg{display:block}
 #dbg h4{margin:12px 0 4px;color:var(--gold);font-family:Cinzel,serif}
 #dbg input,#dbg textarea,#dbg select{width:100%;margin:3px 0 6px;padding:8px;background:#0b0907;color:var(--txt);border:1px solid #6b5426;border-radius:4px;font:inherit}
 #dbg button{margin:3px 4px 3px 0;padding:6px 10px;font-size:14px}
@@ -175,7 +175,12 @@ $("#pv").onclick=()=>open(idx-1);$("#nx").onclick=()=>open(idx+1);
 $("#m").onclick=e=>{if(e.target.id=="m")closeM()};
 document.onkeydown=e=>{if(!$("#m").classList.contains("on")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;if(e.key=="ArrowRight")open(idx+1);if(e.key=="ArrowLeft")open(idx-1);if(e.key=="Escape")closeM()};
 $("#dpr").onclick=()=>{const t=B.map(b=>b[1]+"  →  fichier : assets/"+b[0]+"-cover.jpg\n"+prompt(b)).join("\n\n");const w=window.open("","_blank");w.document.write("<pre style='white-space:pre-wrap;font:14px sans-serif'>"+t.replace(/</g,"&lt;")+"</pre>")};
-$("#dbgbtn").onclick=()=>document.body.classList.toggle("dbg");
+const H="6d616e5b5db229bffa547956723a9f088c63f8782438a5712cf7321ba462aa04";
+async function sha(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+$("#dbgbtn").onclick=async()=>{const d=document.body.classList;if(d.contains("dbg")){d.remove("dbg");return}
+const p=prompt("Mot de passe :");if(p===null)return;let ok=false;
+try{ok=(await sha(p))==H}catch(e){alert("Le mode débogage demande une page en https.");return}
+if(ok)d.add("dbg");else alert("Mot de passe incorrect.")};
 $("#nadd").onclick=()=>{const t=$("#nt").value.trim();if(!t){$("#nmsg").textContent="Le titre est obligatoire.";return}
 let id=t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"").slice(0,12)||"livre";const base=id;let n=2;while(B.some(b=>b[0]==id))id=base+n++;
 const e=[id,t,$("#na").value.trim()||"À compléter",$("#ng").value.trim()||"Aventure",+$("#nage").value,$("#ns").value.trim()||"À compléter",$("#nsc").value.trim()||"dark fantasy scene inspired by the title",$("#nk").value.trim()];
