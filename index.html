@@ -42,15 +42,32 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:
 .act{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
 .pr{background:#0d0a07;border:1px dashed #6b5426;padding:10px;font-size:13px;color:var(--mut);margin-top:14px;border-radius:4px}
 .fi{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:12px}.fc{border:1px solid #6b5426;border-radius:6px;padding:8px;background:#0d0a07;font-size:14px}.fc p{margin:4px 0 0;color:var(--mut);font-size:13px;line-height:1.4}.fc small{color:var(--ember);display:block;margin-top:6px;text-transform:uppercase;font-size:11px;letter-spacing:.1em}.fim{aspect-ratio:1;background:#1a130d center/cover;border-radius:4px}
+#dbgbtn{position:fixed;bottom:6px;right:10px;opacity:.15;cursor:pointer;color:var(--gold);z-index:5;font-size:14px;user-select:none;padding:6px}#dbgbtn:hover{opacity:.6}
+.dbgonly{display:none}body.dbg .dbgonly{display:block}
+#dbg{display:none;position:fixed;right:10px;bottom:34px;width:min(420px,calc(100vw - 20px));max-height:80vh;overflow:auto;background:#120e0a;border:1px solid var(--gold);border-radius:8px;padding:14px;z-index:20;font-size:14px}body.dbg #dbg{display:block}
+#dbg h4{margin:12px 0 4px;color:var(--gold);font-family:Cinzel,serif}
+#dbg input,#dbg textarea,#dbg select{width:100%;margin:3px 0 6px;padding:8px;background:#0b0907;color:var(--txt);border:1px solid #6b5426;border-radius:4px;font:inherit}
+#dbg button{margin:3px 4px 3px 0;padding:6px 10px;font-size:14px}
 @media(max-width:700px){.page{grid-template-columns:1fr}.nav{top:auto;bottom:10px;transform:none}}
-@media print{body{background:#fff;color:#000}header,main,.nav,.x,.act,.pr,.chips{display:none!important}
+@media print{body{background:#fff;color:#000}header,main,.nav,.x,.act,.pr,.chips,#dbg,#dbgbtn{display:none!important}
 .modal{position:static;background:none;display:flex}.page{border:0;max-height:none;background:#fff;color:#000}.page h2,.speech{color:#000}.cv{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style></head><body>
 <header><h1>La Bibliothèque des Ombres</h1><p class="sub">Légendes, monstres, héros et mondes à écouter</p>
-<div class="bar"><input id="q" type="search" placeholder="Chercher : titre, auteur, genre, mot-clé (dragon, vampire, Zeus…)"><button id="pb">🎨 Prompts d'images</button></div>
+<div class="bar"><input id="q" type="search" placeholder="Chercher : titre, auteur, genre, mot-clé (dragon, vampire, Zeus…)"></div>
 <div class="chips" id="chips"></div></header>
 <div class="count" id="count"></div><main id="grid"></main>
 <div class="modal" id="m"><button class="nav prev" id="pv">◀</button><button class="nav next" id="nx">▶</button><div class="page" id="pg"></div></div>
+<span id="dbgbtn">◆</span>
+<div id="dbg"><b style="font-family:Cinzel,serif;color:var(--gold)">Mode débogage</b><br><button id="dpr">🎨 Liste des prompts d'images</button>
+<h4>Ajouter un livre</h4>
+<input id="nt" placeholder="Titre *"><input id="na" placeholder="Auteur">
+<input id="ng" list="gl" placeholder="Genre (ex. Fantasy, Mythologie…)"><datalist id="gl"></datalist>
+<select id="nage"><option value="0">Plus jeune</option><option value="1" selected>Dès 8 ans</option><option value="2">Dès 11 ans</option><option value="3">Ados / adultes</option></select>
+<textarea id="ns" rows="4" placeholder="Speech qui donne envie"></textarea>
+<input id="nsc" placeholder="Scène pour l'image (en anglais, ex. knight facing a dragon)">
+<input id="nk" placeholder="Mots-clés (séparés par des espaces)">
+<button id="nadd">➕ Ajouter</button><button id="ncode">📋 Copier le code des ajouts</button><button id="nclr">🗑 Effacer les ajouts</button>
+<div id="nmsg" class="tag"></div></div>
 <script>
 // COUVERTURES : dépose simplement assets/ID-cover.jpg (ex. assets/wit-cover.jpg), elles sont détectées automatiquement.
 // (Optionnel) forcer une autre image : IMG.wit=["https://... ou data:image/...;base64,..."]
@@ -125,12 +142,18 @@ const AGE=["Plus jeune","Dès 8 ans","Dès 11 ans","Ados / adultes"];
 const HUE={"Dark fantasy":0,Fantasy:30,Mythologie:45,Aventure:200,Frissons:280,Énigmes:160,Humour:50,SF:210,Gaming:120,BD:35,Savoirs:180};
 const $=s=>document.querySelector(s);let cur=[],idx=0,g="Tous",speaking=false;
 const prompt=b=>`Dark fantasy concept art for an audiobook cover: ${b[6]}. Moody cinematic lighting, painterly, inspired by the visual universe of Elden Ring and Dark Souls, rich textures, mature tone, no text, no letters, vertical 2:3 ratio.`;
-const cover=(b,big)=>`<div class="cv ${big?'big':''}" data-src="${(IMG[b[0]]||[])[0]||'assets/'+b[0]+'-cover.jpg'}" style="--h:${HUE[b[3]]||0}"><div class="ci">${b[1]}</div></div>`;
+const cover=(b,big)=>`<div class="cv ${big?'big':''}" data-src="${(IMG[b[0]]||[])[0]||'assets/'+b[0]+'-cover.jpg'}" style="--h:${HUE[b[3]]??[...b[3]].reduce((a,c)=>a+c.charCodeAt(0),0)%360}"><div class="ci">${b[1]}</div></div>`;
 const TYPE={perso:"Personnage",monde:"Monde",creature:"Créature"};
 const fiches=b=>(FICHES[b[0]]||[]).length?`<h3 style="font-family:Cinzel,serif;color:var(--gold);margin:22px 0 0">Personnages, mondes &amp; créatures</h3><div class="fi">${FICHES[b[0]].map(f=>`<div class="fc"><div class="fim" data-src="${/^(http|data:)/.test(f[3])?f[3]:'assets/'+f[3]}"></div><small>${TYPE[f[0]]||f[0]}</small><b>${f[1]}</b><p>${f[2]}</p></div>`).join("")}</div>`:"";
 function loadImgs(){document.querySelectorAll("[data-src]").forEach(e=>{const i=new Image();i.onload=()=>{e.style.backgroundImage=`url('${i.src}')`;e.classList.add("has")};i.src=e.dataset.src})}
-const genres=["Tous",...new Set(B.map(b=>b[3]))];
+const KEY="cat_livres_ajoutes";
+const lsGet=()=>{try{return JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){return[]}};
+const lsSet=a=>{try{localStorage.setItem(KEY,JSON.stringify(a))}catch(e){}};
+let custom=lsGet();custom.forEach(c=>B.push([...c,1]));
+function chips(){const genres=["Tous",...new Set(B.map(b=>b[3]))];
 $("#chips").innerHTML=genres.map(x=>`<button data-g="${x}" class="${x==g?'on':''}">${x}</button>`).join("");
+$("#gl").innerHTML=genres.slice(1).map(x=>`<option value="${x}">`).join("")}
+chips();
 $("#chips").onclick=e=>{if(e.target.dataset.g){g=e.target.dataset.g;[...$("#chips").children].forEach(c=>c.classList.toggle("on",c.dataset.g==g));render()}};
 $("#q").oninput=render;
 function render(){const q=$("#q").value.toLowerCase().trim();
@@ -142,7 +165,7 @@ function open(i){stop();idx=(i+cur.length)%cur.length;const b=cur[idx];
 $("#pg").innerHTML=`<button class="x" onclick="closeM()">✕</button><div>${cover(b,1)}</div>
 <div><h2>${b[1]}</h2><div class="au">${b[2]}</div><span class="badge">${b[3]}</span><span class="badge">${AGE[b[4]]}</span>
 <p class="speech">${b[5]}</p><div class="act"><button id="pl">🔊 Écouter</button><button onclick="window.print()">🖨️ Imprimer / PDF</button></div>
-${fiches(b)}<div class="pr"><b>Prompt image :</b> <span id="pt">${prompt(b)}</span> <button onclick="navigator.clipboard.writeText($('#pt').textContent)">Copier</button></div></div>`;
+${fiches(b)}<div class="pr dbgonly"><b>Fichier :</b> assets/${b[0]}-cover.jpg<br><b>Prompt image :</b> <span id="pt">${prompt(b)}</span> <button onclick="navigator.clipboard.writeText($('#pt').textContent)">Copier</button>${b[8]?`<button onclick="delBook('${b[0]}')">Supprimer ce livre</button>`:""}</div></div>`;
 $("#pl").onclick=toggle;loadImgs();$("#m").classList.add("on");document.body.classList.add("open")}
 function closeM(){stop();$("#m").classList.remove("on");document.body.classList.remove("open")}
 function stop(){speechSynthesis.cancel();speaking=false;const p=$("#pl");if(p)p.textContent="🔊 Écouter"}
@@ -150,7 +173,17 @@ function toggle(){if(speaking){stop();return}const b=cur[idx],u=new SpeechSynthe
 const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith("fr"));if(v)u.voice=v;u.onend=stop;speechSynthesis.speak(u);speaking=true;$("#pl").textContent="⏹ Arrêter"}
 $("#pv").onclick=()=>open(idx-1);$("#nx").onclick=()=>open(idx+1);
 $("#m").onclick=e=>{if(e.target.id=="m")closeM()};
-document.onkeydown=e=>{if(!$("#m").classList.contains("on"))return;if(e.key=="ArrowRight")open(idx+1);if(e.key=="ArrowLeft")open(idx-1);if(e.key=="Escape")closeM()};
-$("#pb").onclick=()=>{const t=B.map(b=>b[1]+"  →  fichier : assets/"+b[0]+"-cover.jpg\n"+prompt(b)).join("\n\n");const w=window.open("","_blank");w.document.write("<pre style='white-space:pre-wrap;font:14px sans-serif'>"+t.replace(/</g,"&lt;")+"</pre>")};
+document.onkeydown=e=>{if(!$("#m").classList.contains("on")||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;if(e.key=="ArrowRight")open(idx+1);if(e.key=="ArrowLeft")open(idx-1);if(e.key=="Escape")closeM()};
+$("#dpr").onclick=()=>{const t=B.map(b=>b[1]+"  →  fichier : assets/"+b[0]+"-cover.jpg\n"+prompt(b)).join("\n\n");const w=window.open("","_blank");w.document.write("<pre style='white-space:pre-wrap;font:14px sans-serif'>"+t.replace(/</g,"&lt;")+"</pre>")};
+$("#dbgbtn").onclick=()=>document.body.classList.toggle("dbg");
+$("#nadd").onclick=()=>{const t=$("#nt").value.trim();if(!t){$("#nmsg").textContent="Le titre est obligatoire.";return}
+let id=t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"").slice(0,12)||"livre";const base=id;let n=2;while(B.some(b=>b[0]==id))id=base+n++;
+const e=[id,t,$("#na").value.trim()||"À compléter",$("#ng").value.trim()||"Aventure",+$("#nage").value,$("#ns").value.trim()||"À compléter",$("#nsc").value.trim()||"dark fantasy scene inspired by the title",$("#nk").value.trim()];
+custom.push(e);lsSet(custom);B.push([...e,1]);chips();render();
+$("#nmsg").textContent="Ajouté ! Image attendue : assets/"+id+"-cover.jpg";["nt","na","ng","ns","nsc","nk"].forEach(i=>$("#"+i).value="")};
+$("#ncode").onclick=()=>{const t=custom.map(e=>"  "+JSON.stringify(e)+",").join("\n");navigator.clipboard.writeText(t);
+$("#nmsg").textContent="Code copié : colle-le dans la liste const B=[ … ] du fichier HTML. Sinon, les ajouts n'existent que sur cet appareil."};
+$("#nclr").onclick=()=>{if(!confirm("Supprimer les livres ajoutés sur cet appareil ?"))return;custom.forEach(e=>{const i=B.findIndex(b=>b[0]==e[0]);if(i>-1)B.splice(i,1)});custom=[];lsSet(custom);chips();render()};
+function delBook(id){if(!confirm("Supprimer ce livre ?"))return;custom=custom.filter(e=>e[0]!=id);lsSet(custom);const i=B.findIndex(b=>b[0]==id);if(i>-1)B.splice(i,1);closeM();chips();render()}
 render();
 </script></body></html>
