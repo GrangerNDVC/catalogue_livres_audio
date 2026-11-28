@@ -51,6 +51,7 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:
 #dbg button{margin:3px 4px 3px 0;padding:6px 10px;font-size:14px}
 .tl{max-height:220px;overflow:auto;margin-top:8px;border:1px solid #6b5426;border-radius:6px}.tr{padding:8px 12px;cursor:pointer;font-size:14px;border-bottom:1px solid #2a1f14}.tr:hover{background:#2a1f14}.tr.on{color:var(--gold);background:#1c1610}
 a.btn{background:#1c1610;color:var(--gold);border:1px solid #6b5426;border-radius:6px;padding:10px 16px;font-size:16px;text-decoration:none}a.btn:hover{background:#2a1f14;border-color:var(--gold)}
+.pwd{display:none;position:fixed;inset:0;background:#000b;z-index:30;align-items:center;justify-content:center}.pwd.on{display:flex}.pwd>div{background:#120e0a;border:1px solid var(--gold);border-radius:8px;padding:18px;width:min(320px,90vw)}.pwd input{width:100%;margin:10px 0;padding:10px;background:#0b0907;color:var(--txt);border:1px solid #6b5426;border-radius:4px;font-size:16px}.pwd button{margin-right:8px}
 @media(max-width:700px){.page{grid-template-columns:1fr}.nav{top:auto;bottom:10px;transform:none}}
 @media print{body{background:#fff;color:#000}header,main,.nav,.x,.act,.pr,.chips,.ap,#dbg,#dbgbtn{display:none!important}
 .modal{position:static;background:none;display:flex}.page{border:0;max-height:none;background:#fff;color:#000}.page h2,.speech{color:#000}.cv{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -61,6 +62,7 @@ a.btn{background:#1c1610;color:var(--gold);border:1px solid #6b5426;border-radiu
 <div class="count" id="count"></div><main id="grid"></main>
 <div class="modal" id="m"><button class="nav prev" id="pv">◀</button><button class="nav next" id="nx">▶</button><div class="page" id="pg"></div></div>
 <span id="dbgbtn">◆</span>
+<div class="pwd" id="pwd"><div><b style="font-family:Cinzel,serif;color:var(--gold)">Mot de passe</b><input id="pw" type="password" autocomplete="off"><button id="pwok">OK</button><button id="pwno">Annuler</button><div id="pwm" class="tag" style="margin-top:8px"></div></div></div>
 <div id="dbg"><b style="font-family:Cinzel,serif;color:var(--gold)">Mode débogage</b><br><button id="dpr">🎨 Liste des prompts d'images</button>
 <label style="display:block;margin:8px 0"><input type="checkbox" id="dlect"> Afficher le lecteur d'écoute (livres audio)</label>
 <h4>Ajouter un livre</h4>
@@ -213,10 +215,10 @@ const H="6d616e5b5db229bffa547956723a9f088c63f8782438a5712cf7321ba462aa04";
 async function sha(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 $("#dlect").checked=LECT;
 $("#dlect").onchange=e=>{LECT=e.target.checked;try{localStorage.setItem("cat_lecteur",LECT?"1":"0")}catch(x){}if(LECT)loadPL();if($("#m").classList.contains("on"))open(idx)};
-$("#dbgbtn").onclick=async()=>{const d=document.body.classList;if(d.contains("dbg")){d.remove("dbg");return}
-const p=prompt("Mot de passe :");if(p===null)return;let ok=false;
-try{ok=(await sha(p))==H}catch(e){alert("Le mode débogage demande une page en https.");return}
-if(ok)d.add("dbg");else alert("Mot de passe incorrect.")};
+$("#dbgbtn").onclick=()=>{const d=document.body.classList;if(d.contains("dbg")){d.remove("dbg");return}$("#pw").value="";$("#pwm").textContent="";$("#pwd").classList.add("on");$("#pw").focus()};
+async function tryPw(){let ok=false;try{ok=(await sha($("#pw").value))==H}catch(e){$("#pwm").textContent="Le mode débogage demande une page en https.";return}
+if(ok){$("#pwd").classList.remove("on");document.body.classList.add("dbg")}else $("#pwm").textContent="Mot de passe incorrect."}
+$("#pwok").onclick=tryPw;$("#pwno").onclick=()=>$("#pwd").classList.remove("on");$("#pw").onkeydown=e=>{if(e.key=="Enter")tryPw()};
 $("#nadd").onclick=()=>{const t=$("#nt").value.trim();if(!t){$("#nmsg").textContent="Le titre est obligatoire.";return}
 let id=t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"").slice(0,12)||"livre";const base=id;let n=2;while(B.some(b=>b[0]==id))id=base+n++;
 const e=[id,t,$("#na").value.trim()||"À compléter",$("#ng").value.trim()||"Aventure",+$("#nage").value,$("#ns").value.trim()||"À compléter",$("#nsc").value.trim()||"dark fantasy scene inspired by the title",$("#nk").value.trim(),$("#ntone").value];
