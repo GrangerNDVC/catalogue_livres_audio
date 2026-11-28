@@ -52,18 +52,22 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:
 .tl{max-height:220px;overflow:auto;margin-top:8px;border:1px solid #6b5426;border-radius:6px}.tr{padding:8px 12px;cursor:pointer;font-size:14px;border-bottom:1px solid #2a1f14}.tr:hover{background:#2a1f14}.tr.on{color:var(--gold);background:#1c1610}
 a.btn{background:#1c1610;color:var(--gold);border:1px solid #6b5426;border-radius:6px;padding:10px 16px;font-size:16px;text-decoration:none}a.btn:hover{background:#2a1f14;border-color:var(--gold)}
 .pwd{display:none;position:fixed;inset:0;background:#000b;z-index:30;align-items:center;justify-content:center}.pwd.on{display:flex}.pwd>div{background:#120e0a;border:1px solid var(--gold);border-radius:8px;padding:18px;width:min(320px,90vw)}.pwd input{width:100%;margin:10px 0;padding:10px;background:#0b0907;color:var(--txt);border:1px solid #6b5426;border-radius:4px;font-size:16px}.pwd button{margin-right:8px}
+#so{padding:12px;font-size:16px;background:#120e0a;color:var(--txt);border:1px solid #6b5426;border-radius:6px;font-family:inherit}
+#dbg.min #dbgc{display:none}#dbg.min{width:auto}
+@media(min-width:901px){#dbg{width:360px}body.dbg:not(.dbgmin){padding-left:380px}body.dbg:not(.dbgmin) .modal{left:380px}body.dbg:not(.dbgmin) .prev{left:388px}}
 @media(max-width:700px){.page{grid-template-columns:1fr}.nav{top:auto;bottom:10px;transform:none}}
 @media print{body{background:#fff;color:#000}header,main,.nav,.x,.act,.pr,.chips,.ap,#dbg,#dbgbtn{display:none!important}
 .modal{position:static;background:none;display:flex}.page{border:0;max-height:none;background:#fff;color:#000}.page h2,.speech{color:#000}.cv{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style></head><body>
 <header><h1>La Bibliothèque des Ombres</h1><p class="sub">Légendes, monstres, héros et mondes à écouter</p>
-<div class="bar"><input id="q" type="search" placeholder="Chercher : titre, auteur, genre, mot-clé (dragon, vampire, Zeus…)"></div>
+<div class="bar"><input id="q" type="search" placeholder="Chercher : titre, auteur, genre, mot-clé (dragon, vampire, Zeus…)">
+<select id="so" title="Trier"><option value="c">Trier : ordre du catalogue</option><option value="t">Titre (A → Z)</option><option value="a">Auteur (A → Z)</option><option value="j">Âge (du plus jeune au plus mature)</option><option value="m">Âge (du plus mature au plus jeune)</option></select></div>
 <div class="chips" id="chips"></div></header>
 <div class="count" id="count"></div><main id="grid"></main>
 <div class="modal" id="m"><button class="nav prev" id="pv">◀</button><button class="nav next" id="nx">▶</button><div class="page" id="pg"></div></div>
 <span id="dbgbtn">◆</span>
 <div class="pwd" id="pwd"><div><b style="font-family:Cinzel,serif;color:var(--gold)">Mot de passe</b><input id="pw" type="password" autocomplete="off"><button id="pwok">OK</button><button id="pwno">Annuler</button><div id="pwm" class="tag" style="margin-top:8px"></div></div></div>
-<div id="dbg"><b style="font-family:Cinzel,serif;color:var(--gold)">Mode débogage</b><br><button id="dpr">🎨 Liste des prompts d'images</button>
+<div id="dbg"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-family:Cinzel,serif;color:var(--gold)">Mode débogage</b><button id="dmin" title="Réduire / agrandir">▾</button></div><div id="dbgc"><button id="dpr">🎨 Liste des prompts d'images</button>
 <label style="display:block;margin:8px 0"><input type="checkbox" id="dlect"> Afficher le lecteur d'écoute (livres audio)</label>
 <h4>Ajouter un livre</h4>
 <input id="nt" placeholder="Titre *"><input id="na" placeholder="Auteur">
@@ -74,7 +78,7 @@ a.btn{background:#1c1610;color:var(--gold);border:1px solid #6b5426;border-radiu
 <input id="nk" placeholder="Mots-clés (séparés par des espaces)">
 <select id="ntone"><option value="epic">Ambiance : épique / aventure héroïque</option><option value="dark">Sombre / horreur</option><option value="myth">Mythologie</option><option value="magic">Magique / merveilleux</option><option value="humor">Humour / décalé</option><option value="adventure">Aventure lumineuse</option><option value="mystery">Enquête / polar</option><option value="neon">Néon / moderne</option><option value="voxel">Jeu vidéo en blocs</option><option value="scifi">Science-fiction</option><option value="science">Science / savoirs</option><option value="wild">Nature / animaux</option></select>
 <button id="nadd">➕ Ajouter</button><button id="ncode">📋 Copier le code des ajouts</button><button id="nclr">🗑 Effacer les ajouts</button>
-<div id="nmsg" class="tag"></div></div>
+<div id="nmsg" class="tag"></div></div></div>
 <script>
 // COUVERTURES : dépose simplement assets/ID-cover.jpg (ex. assets/wit-cover.jpg), elles sont détectées automatiquement.
 // (Optionnel) forcer une autre image : IMG.wit=["https://... ou data:image/...;base64,..."]
@@ -191,9 +195,15 @@ $("#chips").innerHTML=genres.map(x=>`<button data-g="${x}" class="${x==g?'on':''
 $("#gl").innerHTML=genres.slice(1).map(x=>`<option value="${x}">`).join("")}
 chips();
 $("#chips").onclick=e=>{if(e.target.dataset.g){g=e.target.dataset.g;[...$("#chips").children].forEach(c=>c.classList.toggle("on",c.dataset.g==g));render()}};
-$("#q").oninput=render;
+$("#q").oninput=render;$("#so").onchange=render;
+const cmp=(a,b)=>a.localeCompare(b,"fr",{numeric:true,sensitivity:"base"});
+const tkey=t=>{let r=t.toLowerCase().trim();for(let k=0;k<2;k++)r=r.replace(/^((le|la|les|un|une|the|à|des)\s+|l['’])/,"");return r};
+const akey=a=>a=="À compléter"?"zzzzzz":a.split(/ & | et /)[0].trim().split(/\s+/).pop();
 function render(){const q=$("#q").value.toLowerCase().trim();
 cur=B.filter(b=>(g=="Tous"||b[3]==g)&&(!q||(b.slice(1,4).join(" ")+" "+b[5]+" "+b[7]).toLowerCase().includes(q)));
+const so=$("#so").value,tt=(a,b)=>cmp(tkey(a[1]),tkey(b[1]));
+if(so=="t")cur.sort(tt);else if(so=="a")cur.sort((a,b)=>cmp(akey(a[2]),akey(b[2]))||tt(a,b));
+else if(so=="j")cur.sort((a,b)=>a[4]-b[4]||tt(a,b));else if(so=="m")cur.sort((a,b)=>b[4]-a[4]||tt(a,b));
 $("#count").textContent=cur.length+" livre"+(cur.length>1?"s":"")+" au catalogue";
 $("#grid").innerHTML=cur.map((b,i)=>`<div class="card" data-i="${i}">${cover(b)}<h3>${b[1]}</h3><div class="tag">${b[3]} · ${AGE[b[4]]}</div></div>`).join("");loadImgs()}
 $("#grid").onclick=e=>{const c=e.target.closest(".card");if(c)open(+c.dataset.i)};
@@ -215,6 +225,7 @@ const H="6d616e5b5db229bffa547956723a9f088c63f8782438a5712cf7321ba462aa04";
 async function sha(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 $("#dlect").checked=LECT;
 $("#dlect").onchange=e=>{LECT=e.target.checked;try{localStorage.setItem("cat_lecteur",LECT?"1":"0")}catch(x){}if(LECT)loadPL();if($("#m").classList.contains("on"))open(idx)};
+$("#dmin").onclick=()=>{const m=$("#dbg").classList.toggle("min");document.body.classList.toggle("dbgmin",m);$("#dmin").textContent=m?"▸":"▾"};
 $("#dbgbtn").onclick=()=>{const d=document.body.classList;if(d.contains("dbg")){d.remove("dbg");return}$("#pw").value="";$("#pwm").textContent="";$("#pwd").classList.add("on");$("#pw").focus()};
 async function tryPw(){let ok=false;try{ok=(await sha($("#pw").value))==H}catch(e){$("#pwm").textContent="Le mode débogage demande une page en https.";return}
 if(ok){$("#pwd").classList.remove("on");document.body.classList.add("dbg")}else $("#pwm").textContent="Mot de passe incorrect."}
