@@ -47,9 +47,12 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:
 #dbg{display:none;position:fixed;left:10px;top:36px;width:min(420px,calc(100vw - 20px));max-height:calc(100vh - 50px);overflow:auto;background:#120e0a;border:1px solid var(--gold);border-radius:8px;padding:14px;z-index:20;font-size:14px}body.dbg #dbg{display:block}
 #dbg h4{margin:12px 0 4px;color:var(--gold);font-family:Cinzel,serif}
 #dbg input,#dbg textarea,#dbg select{width:100%;margin:3px 0 6px;padding:8px;background:#0b0907;color:var(--txt);border:1px solid #6b5426;border-radius:4px;font:inherit}
+#dbg input[type=checkbox]{width:auto;margin-right:8px}
 #dbg button{margin:3px 4px 3px 0;padding:6px 10px;font-size:14px}
+.tl{max-height:220px;overflow:auto;margin-top:8px;border:1px solid #6b5426;border-radius:6px}.tr{padding:8px 12px;cursor:pointer;font-size:14px;border-bottom:1px solid #2a1f14}.tr:hover{background:#2a1f14}.tr.on{color:var(--gold);background:#1c1610}
+a.btn{background:#1c1610;color:var(--gold);border:1px solid #6b5426;border-radius:6px;padding:10px 16px;font-size:16px;text-decoration:none}a.btn:hover{background:#2a1f14;border-color:var(--gold)}
 @media(max-width:700px){.page{grid-template-columns:1fr}.nav{top:auto;bottom:10px;transform:none}}
-@media print{body{background:#fff;color:#000}header,main,.nav,.x,.act,.pr,.chips,#dbg,#dbgbtn{display:none!important}
+@media print{body{background:#fff;color:#000}header,main,.nav,.x,.act,.pr,.chips,.ap,#dbg,#dbgbtn{display:none!important}
 .modal{position:static;background:none;display:flex}.page{border:0;max-height:none;background:#fff;color:#000}.page h2,.speech{color:#000}.cv{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style></head><body>
 <header><h1>La Bibliothèque des Ombres</h1><p class="sub">Légendes, monstres, héros et mondes à écouter</p>
@@ -59,6 +62,7 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:
 <div class="modal" id="m"><button class="nav prev" id="pv">◀</button><button class="nav next" id="nx">▶</button><div class="page" id="pg"></div></div>
 <span id="dbgbtn">◆</span>
 <div id="dbg"><b style="font-family:Cinzel,serif;color:var(--gold)">Mode débogage</b><br><button id="dpr">🎨 Liste des prompts d'images</button>
+<label style="display:block;margin:8px 0"><input type="checkbox" id="dlect"> Afficher le lecteur d'écoute (livres audio)</label>
 <h4>Ajouter un livre</h4>
 <input id="nt" placeholder="Titre *"><input id="na" placeholder="Auteur">
 <input id="ng" list="gl" placeholder="Genre (ex. Fantasy, Mythologie…)"><datalist id="gl"></datalist>
@@ -66,6 +70,7 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:
 <textarea id="ns" rows="4" placeholder="Speech qui donne envie"></textarea>
 <input id="nsc" placeholder="Scène pour l'image (en anglais, ex. knight facing a dragon)">
 <input id="nk" placeholder="Mots-clés (séparés par des espaces)">
+<select id="ntone"><option value="epic">Ambiance : épique / aventure héroïque</option><option value="dark">Sombre / horreur</option><option value="myth">Mythologie</option><option value="magic">Magique / merveilleux</option><option value="humor">Humour / décalé</option><option value="adventure">Aventure lumineuse</option><option value="mystery">Enquête / polar</option><option value="neon">Néon / moderne</option><option value="voxel">Jeu vidéo en blocs</option><option value="scifi">Science-fiction</option><option value="science">Science / savoirs</option><option value="wild">Nature / animaux</option></select>
 <button id="nadd">➕ Ajouter</button><button id="ncode">📋 Copier le code des ajouts</button><button id="nclr">🗑 Effacer les ajouts</button>
 <div id="nmsg" class="tag"></div></div>
 <script>
@@ -74,82 +79,111 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:
 // FICHES : personnages / mondes / créatures d'un livre. Format : ID:[["perso|monde|creature","Nom","Description","fichier.jpg"],...]
 // Exemple : FICHES.wit=[["perso","Geralt de Riv","Sorceleur aux cheveux blancs.","wit-geralt.jpg"],["creature","Griffon","Bête ailée des montagnes.","wit-griffon.jpg"]];
 const FICHES={};
+// AUDIOBOOKSHELF : adresse de ton serveur (ex. "http://192.168.1.20:13378"). Laisse "" pour ne pas afficher le bouton.
+const ABS_URL="";
+// (Optionnel) lien direct vers un livre : copie l'adresse de sa page dans Audiobookshelf. Ex. ABS.hp="http://192.168.1.20:13378/item/xxxx";
+const ABS={};
+const LECTEUR_PAR_DEFAUT=false; // passe à true pour afficher le lecteur et le bouton d'écoute à tous les visiteurs
+let LECT=LECTEUR_PAR_DEFAUT;try{const v=localStorage.getItem("cat_lecteur");if(v!==null)LECT=v=="1"}catch(e){}
 const IMG={};
-// Format : [id, titre, auteur, genre, âge(0-3), speech, scène (pour image), mots-clés]
+// Format : [id, titre, auteur, genre, âge(0-3), speech, scène (pour image), mots-clés, ambiance]
 const B=[
-["wit","The Witcher – Le Sorceleur","Andrzej Sapkowski","Dark fantasy",3,"Geralt de Riv chasse les monstres contre quelques pièces d'or. Mais dans ce monde sombre, les pires bêtes n'ont pas toujours des crocs. Saga complète, de La Saison des orages au Sang des elfes.","white-haired witcher with silver sword facing a griffin in a ruined swamp","sorceleur geralt monstres épée jeu vidéo"],
-["sand","The Sandman","Neil Gaiman & Dirk Maggs","Dark fantasy",3,"Morphée, maître des rêves, s'évade après un siècle de captivité. Cauchemars, dieux et démons, en trois actes joués comme un film pour les oreilles.","pale lord of dreams in black cloak in a nightmare realm of floating ruins","rêves cauchemars morphée gaiman"],
-["omen","De bons présages","Terry Pratchett & Neil Gaiman","Fantasy",2,"Un ange et un démon, amis depuis 6000 ans, tentent d'empêcher la fin du monde. Problème : on a perdu l'Antéchrist.","angel and demon standing back to back before an apocalyptic sky","ange démon apocalypse humour"],
-["myth","Mythos","Stephen Fry","Mythologie",2,"Les dieux grecs comme vous ne les avez jamais entendus : jaloux, drôles, terrifiants. Des Titans à Zeus, la naissance du monde racontée avec brio.","titan devouring his child on a storm-lashed Olympus, gold and shadow","grèce dieux titans zeus"],
-["vik","La Mythologie viking","Neil Gaiman","Mythologie",2,"Odin, Thor, Loki… et la fin du monde qui approche. Le Ragnarök vous attend.","Odin with ravens before a burning world tree and a giant wolf","vikings odin thor loki ragnarök"],
-["grec","Les plus beaux récits de la mythologie grecque","Adèle Pedrola & Céline Potard","Mythologie",1,"Méduse, le Minotaure, Hydre de Lerne : les monstres les plus célèbres de l'Antiquité et les héros qui les ont affrontés.","hero facing the Hydra in a dark cavern","méduse minotaure hydre héros"],
-["fabm","Fables mythologiques des héros et des monstres","Collectif","Mythologie",1,"Des héros qui défient des monstres, des dieux qui punissent. Des histoires vieilles de trois mille ans qui n'ont rien perdu de leur mordant.","armoured hero versus chimera in ancient ruins at dusk","héros monstres fables antiques"],
-["jap","Fables et légendes japonaises 02 – Créatures fantastiques","Collectif","Mythologie",1,"Yokaï, renards à neuf queues, démons oni : le Japon invisible des esprits qui rôdent la nuit.","nine-tailed fox spirit and oni demon in a moonlit bamboo forest","japon yokai oni kitsune esprits"],
-["pan","Panique mythologique – L'odyssée d'Hugo","Collectif","Aventure",1,"Hugo se retrouve projeté en pleine mythologie. Cyclopes, sirènes, dieux : il va falloir survivre.","teenage boy on a raft facing a cyclops on a dark sea","mythologie odyssée cyclope"],
-["per","Percy Jackson","Rick Riordan","Mythologie",1,"Percy découvre qu'il est le fils de Poséidon. Désormais, les monstres de la mythologie le traquent.","teenage demigod with a bronze sword emerging from the sea against monsters","demi-dieux poséidon camp"],
-["her","Héros de l'Olympe","Rick Riordan","Mythologie",2,"Grecs et Romains, demi-dieux ennemis, doivent s'unir. Gaïa, la Terre elle-même, se réveille.","giant earth goddess rising from cracked ground, demigods in battle","demi-dieux gaïa romains grecs"],
-["apo","Les Travaux d'Apollon","Rick Riordan","Mythologie",2,"Apollon, dieu du soleil, est jeté sur Terre dans le corps d'un adolescent mortel. Épreuves, empereurs maléfiques et prophéties.","fallen sun god as a mortal boy in dark ruins with a broken golden bow","apollon dieu mortel prophétie"],
-["nic","Le Soleil et l'Étoile","Rick Riordan & Mark Oshiro","Mythologie",2,"Nico di Angelo descend dans le Tartare, le fond de l'enfer. Une aventure sombre où les monstres ne manquent pas.","young necromancer with black sword descending into a hellish abyss","nico tartare enfer ténèbres"],
-["sos","SOS créatures fantastiques","Collectif","Fantasy",1,"Une vétérinaire d'un genre un peu spécial soigne griffons, dragons et krakens. Trois enquêtes sur les créatures du monde caché.","giant kraken tangled around a ship with a veterinarian lantern light","dragon kraken griffon créatures"],
-["ani","Les animaux fantastiques – Vie et habitat","J. K. Rowling","Fantasy",1,"Niffleur, Boursouf, Occamy : le guide officiel des bêtes magiques du monde de Harry Potter.","magical beasts in a mysterious forest, thunderbird and occamy","créatures magiques harry potter bestiaire"],
-["imp","Impossibles créatures","Katherine Rundell","Fantasy",1,"Dragons, licornes, krakens : l'impossible existe, mais pour combien de temps encore ? Un bestiaire envoûtant.","dragon and unicorn in a dim ancient forest, illuminated manuscript style","bestiaire dragons licornes"],
-["fcc","Créatures fantastiques – France Culture","France Culture","Savoirs",1,"D'où viennent les loups-garous et les dragons ? Les chercheurs racontent comment ces monstres ont hanté nos légendes.","werewolf and dragon in medieval manuscript, shadows","légendes folklore loup-garou monstres"],
-["hp","Harry Potter (tomes 1 à 7)","J. K. Rowling","Fantasy",1,"Un orphelin, une école de sorciers, un mage noir qui ne veut pas mourir. Sept tomes, du premier sort à la bataille finale.","young wizard facing a dark lord in a ruined castle, green light","sorcier poudlard magie voldemort"],
-["hob","Le Hobbit","J. R. R. Tolkien","Fantasy",1,"Un hobbit tranquille, treize nains, un dragon et un trésor. La plus belle porte d'entrée vers la Terre du Milieu.","giant dragon Smaug on gold hoard in a mountain, tiny hobbit with torch","dragon smaug tolkien nains"],
-["pull","À la croisée des mondes","Philip Pullman","Fantasy",2,"Lyra, une fille intrépide, et son daemon traversent un monde parallèle où des enfants disparaissent.","girl with animal spirit companion on an iceland of armoured bears","mondes parallèles daemon ours"],
-["nev","Nevermoor","Jessica Townsend","Fantasy",1,"Morrigane Crow est maudite, elle doit mourir à 11 ans. Mais une cité magique lui offre sa chance. Tomes 1 à 4.","girl in a magical city of strange creatures and a looming shadow","malédiction cité magie défis"],
-["epo","L'apprenti épouvanteur","Joseph Delaney","Dark fantasy",2,"Tom, septième fils d'un septième fils, devient apprenti d'un chasseur de sorcières et de fantômes. Les nuits seront longues.","hooded witch hunter with staff and young apprentice in a haunted marsh","épouvanteur sorcières fantômes"],
-["grim","Grimm académie","Collectif","Fantasy",1,"Une académie où les contes de fées tournent mal. Les méchants y font leurs classes.","gothic academy with fairy tale villains in the window","contes méchants académie"],
-["cheval","Les Chevaliers d'Émeraude","Anne Robillard","Fantasy",2,"Une grande épopée où des chevaliers affrontent des dragons et des sorciers. Le début d'une immense saga.","emerald armoured knights before a black dragon","chevaliers dragons épopée"],
-["sag","La Saga des Dragons – Les Dragons de glace","Éric Sanvoisin","Fantasy",1,"Au bout du monde, des dragons de glace sortent de leur sommeil. Il faudra du courage pour les approcher.","ice dragon over frozen citadel at night","dragons glace froid"],
-["lan","Lanfeust de Troy (tomes 1 à 8)","Christophe Arleston & Didier Tarquin","Fantasy",2,"Lanfeust, forgeron au pouvoir magique extraordinaire, se lance sur les routes avec un troll, une princesse et une épée parlante.","fantasy hero with a glowing sword, a troll and a magical city","troll épée pouvoir magie humour"],
-["leg","Les Légendaires","Patrick Sobral","Fantasy",1,"Cinq héros légendaires, devenus enfants par accident, repartent à l'aventure. Humour et action.","five young heroes in armour facing a demon sorcerer","héros magie humour aventure"],
-["solo","Solo Leveling (tomes 1 à 4)","Chugong","Gaming",3,"Sung Jin-Woo, le plus faible des chasseurs, obtient un pouvoir unique : devenir plus fort à chaque combat. Donjons, boss, armées d'ombres.","hunter with army of shadow soldiers in a dungeon","donjons chasseur boss jeu vidéo niveaux"],
-["eld","Elden Ring – Le roman","Univers FromSoftware","Dark fantasy",3,"Le Cercle d'Elden est brisé. Les demi-dieux se déchirent, les Souillés errent. Un monde sublime et cruel.","tarnished knight before a giant golden tree, bleak landscape","demi-dieux jeu vidéo souillé"],
-["noob","Journal d'un noob (tomes 1 à 9)","Cube Kid","Gaming",1,"Un joueur de Minecraft, 9 tomes, de simple débutant à guerrier, aventurier, sorcier.","blocky voxel warrior fighting a monster in a cave","minecraft guerrier jeu vidéo"],
-["minec","Minecraft – Frigiel et Fluffy","Frigiel","Gaming",1,"Frigiel et Fluffy, des univers en cubes et des monstres qui rôdent dans le noir.","voxel adventurers at night facing creeper and zombies","minecraft frigiel creeper"],
-["kpop","KPop Demon Hunters","Jessica Yoon","Fantasy",1,"Trois idoles de la pop qui chassent les démons une fois la scène éteinte.","three warrior singers fighting demon in neon-lit shadows","démons chasseuses musique"],
-["alex","Alex Rider (tomes 1 à 3)","Anthony Horowitz","Aventure",2,"Alex a 14 ans. Son oncle est mort, il est recruté par les services secrets. Stormbreaker, Pointe blanche, Skeleton Key.","teen spy on a rooftop at night with a gadget in his hand","espion mission gadgets"],
-["ast","Astérix (9 albums)","Goscinny & Uderzo","BD",1,"Un village de Gaulois résiste encore à l'envahisseur romain. Potion magique, baffes et sangliers à volonté. Au programme : Astérix le Gaulois, La Serpe d'or, Astérix gladiateur, Le Tour de Gaule, Astérix et Cléopâtre, Le Combat des chefs, Astérix légionnaire, Astérix aux Jeux olympiques et Le Menhir d'or.","gaul warrior lifting a cauldron against Roman legion, painterly","gaulois romains potion magique"],
-["tin","Tintin","Hergé","BD",1,"Un reporter, un chien, un capitaine bourru. Des aventures aux quatre coins du monde.","young reporter with a dog on a mysterious ship deck at night","aventure reporter mystère"],
-["tour","Le Tour du monde en 80 jours","Jules Verne","Aventure",1,"Quatre-vingts jours pour faire le tour de la Terre, sinon c'est la ruine. Un pari fou.","steam train and balloon crossing a dark world map","voyage verne pari"],
-["jef","Jefferson","Jean-Claude Mourlevat","Énigmes",1,"Un hérisson, une enquête : son coiffeur a été assassiné. Un monde d'animaux où personne ne dit toute la vérité.","hedgehog detective in a rainy village at night","enquête hérisson meurtre"],
-["noir","Énigmes à tous les étages","Paul Martin","Énigmes",1,"Un immeuble, des mystères à chaque palier. À vous de résoudre !","creepy tall building with riddle symbols glowing in windows","énigmes jeux logique"],
-["poi","Ça fait quoi ? 100 expériences extrêmes","Poisson Fécond","Savoirs",1,"Être englouti, tomber du ciel, rester sans dormir : la science te raconte l'extrême.","astronaut in a stormy abyss, extreme science","science expériences extrêmes"],
-["roy","Royaumes – 16 grands récits de fantasy","Collectif","Fantasy",2,"Seize histoires, seize mondes. Un tour de la fantasy contemporaine.","floating islands with castles and dragons under a stormy sky","anthologie récits royaumes"],
-["sac","Les Aventures fantastiques de Sacré-Cœur","Sarn & Audouin-Mamikonian","Fantasy",1,"Un monde où les héros rêvent d'aventures extraordinaires. Premier tome.","young hero and magic creature in a fantasy ruin","fantastique aventures"],
-["dents","Les dents de la nuit – Petite anthologie vampirique","Collectif","Frissons",2,"Vampires, nuits sans lune, crocs qui brillent. Des histoires à écouter la lumière éteinte.","vampire lord in a moonlit gothic castle","vampires nuit frissons horreur"],
-["lac","Le monstre du lac souterrain","À compléter","Frissons",1,"Sous la surface, quelque chose bouge. Il ne faut surtout pas descendre.","giant lake monster rising in a dark cavern","monstre lac souterrain"],
-["asa","L'assassin est au collège","À compléter","Énigmes",1,"Un meurtre au collège. Chaque élève a quelque chose à cacher.","empty school corridor at night with a shadowy figure","enquête collège meurtre"],
-["pend","L'agence Pendergast – Le monstre des égouts","À compléter","Frissons",1,"Quelque chose rôde dans les égouts. L'agence Pendergast est la seule à pouvoir l'arrêter.","sewer monster with glowing eyes and a lantern-bearing detective","monstre égouts enquête"],
-["pou","La troisième vengeance de Robert Poutifard","À compléter","Humour",1,"Robert Poutifard prépare sa vengeance. La troisième. Attention.","cunning schoolboy with a dark smirk and a trap","vengeance humour"],
-["sta","La Station Imaginaire 1 – Le Temps de la Découverte","À compléter","SF",1,"Une station mystérieuse, des secrets à découvrir. Premier épisode.","mysterious space station with glowing windows","station mystère sf"],
-["joe","Joey et les Rexpistols","À compléter","Aventure",1,"Joey et sa bande, une aventure à rythme effréné.","teen rock band with a raptor on stage in smoke","joey aventure"],
-["joc","Joey & Cassidy – Le trésor de Debbie Harrison","À compléter","Aventure",1,"Un trésor caché, une chasse qui commence.","two kids with lantern in an old crypt and treasure chest","trésor enquête"],
-["dep","Depuis que les monstres…","À compléter","Fantasy",1,"Depuis que les monstres sont là, rien ne sera plus comme avant.","city half-ruined with giant monsters in the distance","monstres"],
-["ren","Les renards de bois-pourri","À compléter","Aventure",1,"Dans la forêt de Bois-Pourri, les renards ont leurs propres lois.","foxes in a dark rotting forest with glowing eyes","renards forêt"],
-["4z","Les 4Z","À compléter","Aventure",1,"Quatre héros, une mission.","four heroes silhouetted before a stormy portal","aventure bande"],
-["tig","Un tigre","À compléter","Aventure",0,"Un tigre. Un secret. Une histoire.","tiger in a dark jungle at dusk","tigre animal"],
-["kip","Histoires comme ça","Rudyard Kipling","Fantasy",0,"Pourquoi le léopard a-t-il des taches ? Des histoires nées dans la jungle.","leopard and elephant in a mythic jungle","kipling animaux origine"],
-["art","Le Roi Arthur (abrégé)","Michaël Morpurgo","Mythologie",1,"Excalibur, Merlin, la Table ronde : la légende d'un roi condamné.","king drawing a sword from a stone in a misty forest","excalibur merlin chevaliers"],
-["dah","Le Doigt magique","Roald Dahl","Humour",0,"Une fille, un doigt qui jette des sorts, et des chasseurs qui vont regretter.","girl pointing finger with green sparks at hunters","magie dahl"],
-["ott","Ottoline et le vétérinaire des monstres","Chris Riddell","Fantasy",0,"Ottoline soigne les monstres. Charmant, mais pour les plus jeunes.","girl with tiny monster at a vet clinic","monstres vétérinaire"],
-["ana","Anatole Latuile","Anne Didier & Olivier Muller","Humour",0,"Les mésaventures hilarantes d'Anatole à l'école. Sauve qui peut, Ultra top secret, Record battu, Ça déménage.","schoolboy surrounded by chaos in a classroom","humour école"],
-["bri","Anatole Bristol 14 – Chiens, chats et sabotages","Sophie Laroche","Énigmes",0,"Anatole mène l'enquête, cette fois avec chiens et chats.","detective boy with cat and dog on a rooftop","enquête animaux"],
-["dis","Livres audio Walt Disney","Walt Disney","Fantasy",0,"Les grands classiques Disney à écouter. À réserver aux petits.","castle at dusk with a villainess silhouette","disney contes"]
+["wit","The Witcher – Le Sorceleur","Andrzej Sapkowski","Dark fantasy",3,"Geralt de Riv chasse les monstres contre quelques pièces d'or. Mais dans ce monde sombre, les pires bêtes n'ont pas toujours des crocs. Saga complète, de La Saison des orages au Sang des elfes.","white-haired witcher with silver sword facing a griffin in a ruined swamp","sorceleur geralt monstres épée jeu vidéo","dark"],
+["sand","The Sandman","Neil Gaiman & Dirk Maggs","Dark fantasy",3,"Morphée, maître des rêves, s'évade après un siècle de captivité. Cauchemars, dieux et démons, en trois actes joués comme un film pour les oreilles.","pale lord of dreams in black cloak in a nightmare realm of floating ruins","rêves cauchemars morphée gaiman","dark"],
+["omen","De bons présages","Terry Pratchett & Neil Gaiman","Fantasy",2,"Un ange et un démon, amis depuis 6000 ans, tentent d'empêcher la fin du monde. Problème : on a perdu l'Antéchrist.","an angel with a flaming sword and a demon in a sharp coat standing back to back, smirking, as London burns behind them","ange démon apocalypse humour","humor"],
+["myth","Mythos","Stephen Fry","Mythologie",2,"Les dieux grecs comme vous ne les avez jamais entendus : jaloux, drôles, terrifiants. Des Titans à Zeus, la naissance du monde racontée avec brio.","titan devouring his child on a storm-lashed Olympus, gold and shadow","grèce dieux titans zeus","myth"],
+["vik","La Mythologie viking","Neil Gaiman","Mythologie",2,"Odin, Thor, Loki… et la fin du monde qui approche. Le Ragnarök vous attend.","Odin with ravens before a burning world tree and a giant wolf","vikings odin thor loki ragnarök","myth"],
+["grec","Les plus beaux récits de la mythologie grecque","Adèle Pedrola & Céline Potard","Mythologie",1,"Méduse, le Minotaure, Hydre de Lerne : les monstres les plus célèbres de l'Antiquité et les héros qui les ont affrontés.","a hero with sword and shield facing the multi-headed Hydra in a stormy marsh, golden light","méduse minotaure hydre héros","myth"],
+["fabm","Fables mythologiques des héros et des monstres","Collectif","Mythologie",1,"Des héros qui défient des monstres, des dieux qui punissent. Des histoires vieilles de trois mille ans qui n'ont rien perdu de leur mordant.","armoured hero versus chimera in ancient ruins at dusk","héros monstres fables antiques","myth"],
+["jap","Fables et légendes japonaises 02 – Créatures fantastiques","Collectif","Mythologie",1,"Yokaï, renards à neuf queues, démons oni : le Japon invisible des esprits qui rôdent la nuit.","nine-tailed fox spirit and oni demon in a moonlit bamboo forest","japon yokai oni kitsune esprits","myth"],
+["pan","Panique mythologique – L'odyssée d'Hugo","Collectif","Aventure",1,"Hugo se retrouve projeté en pleine mythologie. Cyclopes, sirènes, dieux : il va falloir survivre.","a teenage boy with a bronze shield on a raft facing a giant cyclops on a sparkling stormy sea","mythologie odyssée cyclope","myth"],
+["per","Percy Jackson","Rick Riordan","Mythologie",1,"Percy découvre qu'il est le fils de Poséidon. Désormais, les monstres de la mythologie le traquent.","teenage demigod with a bronze sword emerging from the sea against monsters","demi-dieux poséidon camp","myth"],
+["her","Héros de l'Olympe","Rick Riordan","Mythologie",2,"Grecs et Romains, demi-dieux ennemis, doivent s'unir. Gaïa, la Terre elle-même, se réveille.","giant earth goddess rising from cracked ground, demigods in battle","demi-dieux gaïa romains grecs","myth"],
+["apo","Les Travaux d'Apollon","Rick Riordan","Mythologie",2,"Apollon, dieu du soleil, est jeté sur Terre dans le corps d'un adolescent mortel. Épreuves, empereurs maléfiques et prophéties.","a fallen sun god as a sarcastic teenager holding a broken golden bow before a blazing sun and ancient ruins","apollon dieu mortel prophétie","myth"],
+["nic","Le Soleil et l'Étoile","Rick Riordan & Mark Oshiro","Mythologie",2,"Nico di Angelo descend dans le Tartare, le fond de l'enfer. Une aventure sombre où les monstres ne manquent pas.","young necromancer with black sword descending into a hellish abyss","nico tartare enfer ténèbres","dark"],
+["sos","SOS créatures fantastiques","Collectif","Fantasy",1,"Une vétérinaire d'un genre un peu spécial soigne griffons, dragons et krakens. Trois enquêtes sur les créatures du monde caché.","a fearless creature-keeper with a lantern calming a giant kraken beside a ship at golden dusk","dragon kraken griffon créatures","magic"],
+["ani","Les animaux fantastiques – Vie et habitat","J. K. Rowling","Fantasy",1,"Niffleur, Boursouf, Occamy : le guide officiel des bêtes magiques du monde de Harry Potter.","magical beasts in a mysterious forest, thunderbird and occamy","créatures magiques harry potter bestiaire","magic"],
+["imp","Impossibles créatures","Katherine Rundell","Fantasy",1,"Dragons, licornes, krakens : l'impossible existe, mais pour combien de temps encore ? Un bestiaire envoûtant.","a majestic dragon and a unicorn in an ancient glowing forest","bestiaire dragons licornes","magic"],
+["fcc","Créatures fantastiques – France Culture","France Culture","Savoirs",1,"D'où viennent les loups-garous et les dragons ? Les chercheurs racontent comment ces monstres ont hanté nos légendes.","a werewolf and a dragon in the style of a richly illuminated medieval manuscript, gold leaf","légendes folklore loup-garou monstres","myth"],
+["hp","Harry Potter (tomes 1 à 7)","J. K. Rowling","Fantasy",1,"Un orphelin, une école de sorciers, un mage noir qui ne veut pas mourir. Sept tomes, du premier sort à la bataille finale.","a young wizard raising a glowing wand on a castle bridge, magical battle sparks, dramatic dusk sky","sorcier poudlard magie voldemort","magic"],
+["hob","Le Hobbit","J. R. R. Tolkien","Fantasy",1,"Un hobbit tranquille, treize nains, un dragon et un trésor. La plus belle porte d'entrée vers la Terre du Milieu.","giant dragon Smaug on gold hoard in a mountain, tiny hobbit with torch","dragon smaug tolkien nains","epic"],
+["pull","À la croisée des mondes","Philip Pullman","Fantasy",2,"Lyra, une fille intrépide, et son daemon traversent un monde parallèle où des enfants disparaissent.","a fierce girl with her animal spirit companion beside an armoured polar bear under the northern lights","mondes parallèles daemon ours","magic"],
+["nev","Nevermoor","Jessica Townsend","Fantasy",1,"Morrigane Crow est maudite, elle doit mourir à 11 ans. Mais une cité magique lui offre sa chance. Tomes 1 à 4.","a bold girl running through a whimsical magical city of strange creatures, brass lanterns and glowing banners","malédiction cité magie défis","magic"],
+["epo","L'apprenti épouvanteur","Joseph Delaney","Dark fantasy",2,"Tom, septième fils d'un septième fils, devient apprenti d'un chasseur de sorcières et de fantômes. Les nuits seront longues.","hooded witch hunter with staff and young apprentice in a haunted marsh","épouvanteur sorcières fantômes","dark"],
+["grim","Grimm académie","Collectif","Fantasy",1,"Une académie où les contes de fées tournent mal. Les méchants y font leurs classes.","gothic academy with fairy tale villains in the window","contes méchants académie","magic"],
+["cheval","Les Chevaliers d'Émeraude","Anne Robillard","Fantasy",2,"Une grande épopée où des chevaliers affrontent des dragons et des sorciers. Le début d'une immense saga.","emerald armoured knights before a black dragon","chevaliers dragons épopée","epic"],
+["sag","La Saga des Dragons – Les Dragons de glace","Éric Sanvoisin","Fantasy",1,"Au bout du monde, des dragons de glace sortent de leur sommeil. Il faudra du courage pour les approcher.","an ice dragon soaring over a frozen citadel, sunrise glittering on the snow","dragons glace froid","epic"],
+["lan","Lanfeust de Troy (tomes 1 à 8)","Christophe Arleston & Didier Tarquin","Fantasy",2,"Lanfeust, forgeron au pouvoir magique extraordinaire, se lance sur les routes avec un troll, une princesse et une épée parlante.","fantasy hero with a glowing sword, a troll and a magical city","troll épée pouvoir magie humour","humor"],
+["leg","Les Légendaires","Patrick Sobral","Fantasy",1,"Cinq héros légendaires, devenus enfants par accident, repartent à l'aventure. Humour et action.","five young heroes in armour facing a demon sorcerer","héros magie humour aventure","humor"],
+["solo","Solo Leveling (tomes 1 à 4)","Chugong","Gaming",3,"Sung Jin-Woo, le plus faible des chasseurs, obtient un pouvoir unique : devenir plus fort à chaque combat. Donjons, boss, armées d'ombres.","hunter with army of shadow soldiers in a dungeon","donjons chasseur boss jeu vidéo niveaux","dark"],
+["eld","Elden Ring – Le roman","Univers FromSoftware","Dark fantasy",3,"Le Cercle d'Elden est brisé. Les demi-dieux se déchirent, les Souillés errent. Un monde sublime et cruel.","tarnished knight before a giant golden tree, bleak landscape","demi-dieux jeu vidéo souillé","dark"],
+["noob","Journal d'un noob (tomes 1 à 9)","Cube Kid","Gaming",1,"Un joueur de Minecraft, 9 tomes, de simple débutant à guerrier, aventurier, sorcier.","blocky voxel warrior fighting a monster in a cave","minecraft guerrier jeu vidéo","voxel"],
+["minec","Minecraft – Frigiel et Fluffy","Frigiel","Gaming",1,"Frigiel et Fluffy, des univers en cubes et des monstres qui rôdent dans le noir.","voxel adventurers at dusk facing a creeper and zombies","minecraft frigiel creeper","voxel"],
+["kpop","KPop Demon Hunters","Jessica Yoon","Fantasy",1,"Trois idoles de la pop qui chassent les démons une fois la scène éteinte.","three badass demon-hunting pop stars fighting a horned demon on a neon-lit stage","démons chasseuses musique","neon"],
+["alex","Alex Rider (tomes 1 à 3)","Anthony Horowitz","Aventure",2,"Alex a 14 ans. Son oncle est mort, il est recruté par les services secrets. Stormbreaker, Pointe blanche, Skeleton Key.","a teen spy leaping between rooftops over a glittering city, gadget in hand","espion mission gadgets","adventure"],
+["ast","Astérix (9 albums)","Goscinny & Uderzo","BD",1,"Un village de Gaulois résiste encore à l'envahisseur romain. Potion magique, baffes et sangliers à volonté. Au programme : Astérix le Gaulois, La Serpe d'or, Astérix gladiateur, Le Tour de Gaule, Astérix et Cléopâtre, Le Combat des chefs, Astérix légionnaire, Astérix aux Jeux olympiques et Le Menhir d'or.","gaul warrior lifting a cauldron against Roman legion, painterly","gaulois romains potion magique","humor"],
+["tin","Tintin","Hergé","BD",1,"Un reporter, un chien, un capitaine bourru. Des aventures aux quatre coins du monde.","a young reporter with a quiff and a white terrier on a pirate ship deck at golden sunrise","aventure reporter mystère","adventure"],
+["tour","Le Tour du monde en 80 jours","Jules Verne","Aventure",1,"Quatre-vingts jours pour faire le tour de la Terre, sinon c'est la ruine. Un pari fou.","a steam train, a balloon and a gentleman adventurer racing across a vivid world map","voyage verne pari","adventure"],
+["jef","Jefferson","Jean-Claude Mourlevat","Énigmes",1,"Un hérisson, une enquête : son coiffeur a été assassiné. Un monde d'animaux où personne ne dit toute la vérité.","hedgehog detective in a rainy village at night","enquête hérisson meurtre","mystery"],
+["noir","Énigmes à tous les étages","Paul Martin","Énigmes",1,"Un immeuble, des mystères à chaque palier. À vous de résoudre !","creepy tall building with riddle symbols glowing in windows","énigmes jeux logique","mystery"],
+["poi","Ça fait quoi ? 100 expériences extrêmes","Poisson Fécond","Savoirs",1,"Être englouti, tomber du ciel, rester sans dormir : la science te raconte l'extrême.","an astronaut diving into a glowing deep-sea trench, bioluminescent light","science expériences extrêmes","science"],
+["roy","Royaumes – 16 grands récits de fantasy","Collectif","Fantasy",2,"Seize histoires, seize mondes. Un tour de la fantasy contemporaine.","floating islands with castles and dragons under a stormy sky","anthologie récits royaumes","epic"],
+["sac","Les Aventures fantastiques de Sacré-Cœur","Sarn & Audouin-Mamikonian","Fantasy",1,"Un monde où les héros rêvent d'aventures extraordinaires. Premier tome.","a young hero with a magical creature companion before ancient glowing ruins","fantastique aventures","epic"],
+["dents","Les dents de la nuit – Petite anthologie vampirique","Collectif","Frissons",2,"Vampires, nuits sans lune, crocs qui brillent. Des histoires à écouter la lumière éteinte.","vampire lord in a moonlit gothic castle","vampires nuit frissons horreur","dark"],
+["lac","Le monstre du lac souterrain","À compléter","Frissons",1,"Sous la surface, quelque chose bouge. Il ne faut surtout pas descendre.","giant lake monster rising in a dark cavern","monstre lac souterrain","dark"],
+["asa","L'assassin est au collège","À compléter","Énigmes",1,"Un meurtre au collège. Chaque élève a quelque chose à cacher.","empty school corridor at night with a shadowy figure","enquête collège meurtre","mystery"],
+["pend","L'agence Pendergast – Le monstre des égouts","À compléter","Frissons",1,"Quelque chose rôde dans les égouts. L'agence Pendergast est la seule à pouvoir l'arrêter.","sewer monster with glowing eyes and a lantern-bearing detective","monstre égouts enquête","mystery"],
+["pou","La troisième vengeance de Robert Poutifard","À compléter","Humour",1,"Robert Poutifard prépare sa vengeance. La troisième. Attention.","a scheming teen with a devilish grin surrounded by comical booby traps","vengeance humour","humor"],
+["sta","La Station Imaginaire 1 – Le Temps de la Découverte","À compléter","SF",1,"Une station mystérieuse, des secrets à découvrir. Premier épisode.","mysterious space station with glowing windows","station mystère sf","scifi"],
+["joe","Joey et les Rexpistols","À compléter","Aventure",1,"Joey et sa bande, une aventure à rythme effréné.","teen rock band with a raptor on stage in smoke","joey aventure","humor"],
+["joc","Joey & Cassidy – Le trésor de Debbie Harrison","À compléter","Aventure",1,"Un trésor caché, une chasse qui commence.","two kids with lantern in an old crypt and treasure chest","trésor enquête","adventure"],
+["dep","Depuis que les monstres…","À compléter","Fantasy",1,"Depuis que les monstres sont là, rien ne sera plus comme avant.","city half-ruined with giant monsters in the distance","monstres","epic"],
+["ren","Les renards de bois-pourri","À compléter","Aventure",1,"Dans la forêt de Bois-Pourri, les renards ont leurs propres lois.","cunning foxes prowling an ancient misty forest at dawn, amber eyes","renards forêt","wild"],
+["4z","Les 4Z","À compléter","Aventure",1,"Quatre héros, une mission.","four heroes silhouetted before a stormy portal","aventure bande","adventure"],
+["tig","Un tigre","À compléter","Aventure",0,"Un tigre. Un secret. Une histoire.","a majestic tiger in a lush jungle in golden light","tigre animal","wild"],
+["kip","Histoires comme ça","Rudyard Kipling","Fantasy",0,"Pourquoi le léopard a-t-il des taches ? Des histoires nées dans la jungle.","a leopard and an elephant in a mythic jungle","kipling animaux origine","wild"],
+["art","Le Roi Arthur (abrégé)","Michaël Morpurgo","Mythologie",1,"Excalibur, Merlin, la Table ronde : la légende d'un roi condamné.","king drawing a sword from a stone in a misty forest","excalibur merlin chevaliers","epic"],
+["dah","Le Doigt magique","Roald Dahl","Humour",0,"Une fille, un doigt qui jette des sorts, et des chasseurs qui vont regretter.","a fierce girl pointing a finger crackling with green magic at startled hunters","magie dahl","humor"],
+["ott","Ottoline et le vétérinaire des monstres","Chris Riddell","Fantasy",0,"Ottoline soigne les monstres. Charmant, mais pour les plus jeunes.","a brave girl in a monster vet's clinic beside a huge horned creature","monstres vétérinaire","humor"],
+["ana","Anatole Latuile","Anne Didier & Olivier Muller","Humour",0,"Les mésaventures hilarantes d'Anatole à l'école. Sauve qui peut, Ultra top secret, Record battu, Ça déménage.","schoolboy surrounded by chaos in a classroom","humour école","humor"],
+["bri","Anatole Bristol 14 – Chiens, chats et sabotages","Sophie Laroche","Énigmes",0,"Anatole mène l'enquête, cette fois avec chiens et chats.","a young detective with a magnifying glass on a rooftop at sunset, with a cat and a dog","enquête animaux","mystery"],
+["dis","Livres audio Walt Disney","Walt Disney","Fantasy",0,"Les grands classiques Disney à écouter. À réserver aux petits.","a fairy-tale castle with a glowing tower and a wicked sorceress silhouette in the sky","disney contes","magic"]
 ];
 const AGE=["Plus jeune","Dès 8 ans","Dès 11 ans","Ados / adultes"];
 const HUE={"Dark fantasy":0,Fantasy:30,Mythologie:45,Aventure:200,Frissons:280,Énigmes:160,Humour:50,SF:210,Gaming:120,BD:35,Savoirs:180};
 const $=s=>document.querySelector(s);let cur=[],idx=0,g="Tous",speaking=false;
-const prompt=b=>`Dark fantasy concept art for an audiobook cover: ${b[6]}. Moody cinematic lighting, painterly, inspired by the visual universe of Elden Ring and Dark Souls, rich textures, mature tone, no text, no letters, vertical 2:3 ratio.`;
+const STYLE={
+dark:"grim dark fantasy mood, desaturated palette, heavy fog, flickering torchlight, ominous and brooding",
+epic:"epic high fantasy mood, golden hour light, dramatic skies, heroic and awe-inspiring, rich warm colours",
+myth:"monumental mythological epic, vivid gold, bronze and deep blue, storm light with strong chiaroscuro",
+magic:"mature magical wonder, glowing light, rich jewel colours, mysterious yet enchanting atmosphere",
+humor:"bold saturated colours, bright energetic lighting, dynamic pose with a cheeky humorous edge, stylish graphic-novel look, fun but cool",
+adventure:"sunlit cinematic adventure, warm vivid colours, dynamic action, sense of discovery",
+mystery:"noir mystery mood, rainy lamp-lit atmosphere, teal and amber palette, tense and intriguing",
+neon:"electric neon lighting, vibrant magenta and cyan, modern high-energy action, stylish",
+voxel:"stylised blocky voxel-world render, vibrant colours, epic scale and dramatic lighting",
+scifi:"retro-futuristic cinematic sci-fi, glowing cockpit lights, deep space blues, sense of wonder",
+science:"dramatic cinematic science imagery, striking light and scale, awe-inspiring",
+wild:"lush painterly wilderness, warm golden jungle light, mythic and majestic animal presence"};
+const prompt=b=>`Fantasy concept art for an audiobook cover, vertical 2:3 ratio: ${b[6]}. ${STYLE[b[8]]||STYLE.epic}. Detailed painterly illustration with the quality of AAA video game key art, confident badass characters, mature tone, never childish or cutesy, no text, no letters.`;
 const cover=(b,big)=>`<div class="cv ${big?'big':''}" data-src="${(IMG[b[0]]||[])[0]||'assets/'+b[0]+'-cover.jpg'}" style="--h:${HUE[b[3]]??[...b[3]].reduce((a,c)=>a+c.charCodeAt(0),0)%360}"><div class="ci">${b[1]}</div></div>`;
+const absBtn=b=>{if(!LECT)return"";const u=ABS[b[0]]||ABS_URL;return u?`<a class="btn" href="${u}" target="_blank" rel="noopener">🎧 Écouter sur Audiobookshelf</a>`:""};
+let PL={},plOk=false;function loadPL(){if(plOk)return;plOk=true;fetch("audio/playlists.json").then(r=>r.ok?r.json():{}).then(j=>{PL=j;if($("#m").classList.contains("on"))open(idx)}).catch(()=>{})}
+if(LECT)loadPL();
+const player=b=>{if(!LECT)return"";const t=PL[b[0]];if(!t||!t.length)return"";return `<div class="ap"><h3 style="font-family:Cinzel,serif;color:var(--gold);margin:22px 0 8px">🎧 Écouter le livre</h3><div id="tn" class="tag"></div><audio id="ap" controls preload="none" style="width:100%"></audio><div class="tl" id="tl">${t.map((x,i)=>`<div class="tr" data-t="${i}">${i+1}. ${x[0]}</div>`).join("")}</div></div>`};
+function initAudio(b){const t=PL[b[0]],a=$("#ap");if(!t||!a)return;const k="cat_pos_"+b[0];let i=0,pos=0;
+try{const v=JSON.parse(localStorage.getItem(k)||"null");if(v&&t[v.i]){i=v.i;pos=v.t}}catch(e){}
+const load=(n,p=0,play=false)=>{i=n;a.src=t[n][1];$("#tn").textContent=t[n][0];document.querySelectorAll(".tr").forEach((e,j)=>e.classList.toggle("on",j==n));a.onloadedmetadata=()=>{if(p)a.currentTime=p};if(play)a.play()};
+load(i,pos);a.onplay=stop;a.onended=()=>{if(i<t.length-1)load(i+1,0,true)};
+let last=0;a.ontimeupdate=()=>{const n=Date.now();if(n-last>5000){last=n;try{localStorage.setItem(k,JSON.stringify({i,t:a.currentTime}))}catch(e){}}};
+$("#tl").onclick=e=>{const r=e.target.closest(".tr");if(r)load(+r.dataset.t,0,true)}}
 const TYPE={perso:"Personnage",monde:"Monde",creature:"Créature"};
 const fiches=b=>(FICHES[b[0]]||[]).length?`<h3 style="font-family:Cinzel,serif;color:var(--gold);margin:22px 0 0">Personnages, mondes &amp; créatures</h3><div class="fi">${FICHES[b[0]].map(f=>`<div class="fc"><div class="fim" data-src="${/^(http|data:)/.test(f[3])?f[3]:'assets/'+f[3]}"></div><small>${TYPE[f[0]]||f[0]}</small><b>${f[1]}</b><p>${f[2]}</p></div>`).join("")}</div>`:"";
 function loadImgs(){document.querySelectorAll("[data-src]").forEach(e=>{const i=new Image();i.onload=()=>{e.style.backgroundImage=`url('${i.src}')`;e.classList.add("has")};i.src=e.dataset.src})}
 const KEY="cat_livres_ajoutes";
 const lsGet=()=>{try{return JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){return[]}};
 const lsSet=a=>{try{localStorage.setItem(KEY,JSON.stringify(a))}catch(e){}};
-let custom=lsGet();custom.forEach(c=>B.push([...c,1]));
+let custom=lsGet();custom.forEach(c=>{const e=c.slice(0,9);while(e.length<9)e.push("epic");B.push([...e,1])});
 function chips(){const genres=["Tous",...new Set(B.map(b=>b[3]))];
 $("#chips").innerHTML=genres.map(x=>`<button data-g="${x}" class="${x==g?'on':''}">${x}</button>`).join("");
 $("#gl").innerHTML=genres.slice(1).map(x=>`<option value="${x}">`).join("")}
@@ -164,12 +198,12 @@ $("#grid").onclick=e=>{const c=e.target.closest(".card");if(c)open(+c.dataset.i)
 function open(i){stop();idx=(i+cur.length)%cur.length;const b=cur[idx];
 $("#pg").innerHTML=`<button class="x" onclick="closeM()">✕</button><div>${cover(b,1)}</div>
 <div><h2>${b[1]}</h2><div class="au">${b[2]}</div><span class="badge">${b[3]}</span><span class="badge">${AGE[b[4]]}</span>
-<p class="speech">${b[5]}</p><div class="act"><button id="pl">🔊 Écouter</button><button onclick="window.print()">🖨️ Imprimer / PDF</button></div>
-${fiches(b)}<div class="pr dbgonly"><b>Fichier :</b> assets/${b[0]}-cover.jpg<br><b>Prompt image :</b> <span id="pt">${prompt(b)}</span> <button onclick="navigator.clipboard.writeText($('#pt').textContent)">Copier</button>${b[8]?`<button onclick="delBook('${b[0]}')">Supprimer ce livre</button>`:""}</div></div>`;
-$("#pl").onclick=toggle;loadImgs();$("#m").classList.add("on");document.body.classList.add("open")}
-function closeM(){stop();$("#m").classList.remove("on");document.body.classList.remove("open")}
+<p class="speech">${b[5]}</p><div class="act"><button id="pl">🔊 Écouter</button><button onclick="window.print()">🖨️ Imprimer / PDF</button>${absBtn(b)}</div>
+${player(b)}${fiches(b)}<div class="pr dbgonly"><b>Fichier :</b> assets/${b[0]}-cover.jpg · <b>Dossier audio :</b> audio/${b[0]}/<br><b>Prompt image :</b> <span id="pt">${prompt(b)}</span> <button onclick="navigator.clipboard.writeText($('#pt').textContent)">Copier</button>${b[9]?`<button onclick="delBook('${b[0]}')">Supprimer ce livre</button>`:""}</div></div>`;
+$("#pl").onclick=toggle;loadImgs();initAudio(b);$("#m").classList.add("on");document.body.classList.add("open")}
+function closeM(){stop();const q=$("#ap");if(q)q.pause();$("#m").classList.remove("on");document.body.classList.remove("open")}
 function stop(){speechSynthesis.cancel();speaking=false;const p=$("#pl");if(p)p.textContent="🔊 Écouter"}
-function toggle(){if(speaking){stop();return}const b=cur[idx],u=new SpeechSynthesisUtterance(b[1]+". "+b[5]);u.lang="fr-FR";u.rate=.95;
+function toggle(){if(speaking){stop();return}const q=$("#ap");if(q)q.pause();const b=cur[idx],u=new SpeechSynthesisUtterance(b[1]+". "+b[5]);u.lang="fr-FR";u.rate=.95;
 const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith("fr"));if(v)u.voice=v;u.onend=stop;speechSynthesis.speak(u);speaking=true;$("#pl").textContent="⏹ Arrêter"}
 $("#pv").onclick=()=>open(idx-1);$("#nx").onclick=()=>open(idx+1);
 $("#m").onclick=e=>{if(e.target.id=="m")closeM()};
@@ -177,13 +211,15 @@ document.onkeydown=e=>{if(!$("#m").classList.contains("on")||/INPUT|TEXTAREA|SEL
 $("#dpr").onclick=()=>{const t=B.map(b=>b[1]+"  →  fichier : assets/"+b[0]+"-cover.jpg\n"+prompt(b)).join("\n\n");const w=window.open("","_blank");w.document.write("<pre style='white-space:pre-wrap;font:14px sans-serif'>"+t.replace(/</g,"&lt;")+"</pre>")};
 const H="6d616e5b5db229bffa547956723a9f088c63f8782438a5712cf7321ba462aa04";
 async function sha(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+$("#dlect").checked=LECT;
+$("#dlect").onchange=e=>{LECT=e.target.checked;try{localStorage.setItem("cat_lecteur",LECT?"1":"0")}catch(x){}if(LECT)loadPL();if($("#m").classList.contains("on"))open(idx)};
 $("#dbgbtn").onclick=async()=>{const d=document.body.classList;if(d.contains("dbg")){d.remove("dbg");return}
 const p=prompt("Mot de passe :");if(p===null)return;let ok=false;
 try{ok=(await sha(p))==H}catch(e){alert("Le mode débogage demande une page en https.");return}
 if(ok)d.add("dbg");else alert("Mot de passe incorrect.")};
 $("#nadd").onclick=()=>{const t=$("#nt").value.trim();if(!t){$("#nmsg").textContent="Le titre est obligatoire.";return}
 let id=t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"").slice(0,12)||"livre";const base=id;let n=2;while(B.some(b=>b[0]==id))id=base+n++;
-const e=[id,t,$("#na").value.trim()||"À compléter",$("#ng").value.trim()||"Aventure",+$("#nage").value,$("#ns").value.trim()||"À compléter",$("#nsc").value.trim()||"dark fantasy scene inspired by the title",$("#nk").value.trim()];
+const e=[id,t,$("#na").value.trim()||"À compléter",$("#ng").value.trim()||"Aventure",+$("#nage").value,$("#ns").value.trim()||"À compléter",$("#nsc").value.trim()||"dark fantasy scene inspired by the title",$("#nk").value.trim(),$("#ntone").value];
 custom.push(e);lsSet(custom);B.push([...e,1]);chips();render();
 $("#nmsg").textContent="Ajouté ! Image attendue : assets/"+id+"-cover.jpg";["nt","na","ng","ns","nsc","nk"].forEach(i=>$("#"+i).value="")};
 $("#ncode").onclick=()=>{const t=custom.map(e=>"  "+JSON.stringify(e)+",").join("\n");navigator.clipboard.writeText(t);
